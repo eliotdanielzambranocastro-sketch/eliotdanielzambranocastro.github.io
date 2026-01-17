@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dibujo RGB + Mural</title>
+
+<style>
+body {
+  background:#f0f0f0;
+  font-family:sans-serif;
+  margin:0;
+  padding:20px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  height:100vh;
+}
+
+#menu {
+  position:fixed;
+  top:10px;
+  right:15px;
+  font-size:26px;
+  cursor:pointer;
+}
+
+.section {
+  display:none;
+  width:100%;
+  height:100%;
+  justify-content:center;
+  align-items:center;
+}
+
+.section.active {
+  display:flex;
+}
+
+.panel {
+  background:white;
+  padding:15px;
+  border-radius:10px;
+}
+
+.toolbar {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-bottom:15px;
+}
+
+button, input[type=range] {
+  cursor:pointer;
+  font-size:16px;
+  padding:8px 12px;
+  border:none;
+  border-radius:8px;
+}
+
+.color-btn {
+  width:40px;
+  height:40px;
+  border:2px solid #333;
+}
+
+#red { background:red; }
+#green { background:green; }
+#blue { background:blue; }
+#eraser { background:#ccc; }
+#toggle-bg { background:#333; color:white; }
+
+canvas {
+  border:2px solid #333;
+  cursor:crosshair;
+}
+
+#muralCanvas {
+  background:black;
+}
+</style>
+</head>
+
+<body>
+
+<div id="menu">☰</div>
+
+<!-- DIBUJO -->
+<div id="drawSection" class="section active">
+  <div class="panel">
+    <h1>Dibuja con RGB</h1>
+
+    <div class="toolbar">
+      <button class="color-btn" id="red"></button>
+      <button class="color-btn" id="green"></button>
+      <button class="color-btn" id="blue"></button>
+      <button id="eraser">Borrar</button>
+      <button id="toggle-bg">Fondo: Blanco</button>
+      <label>Tamaño</label>
+      <input type="range" id="size" min="1" max="300" value="5">
+      <button id="save">Guardar</button>
+    </div>
+
+    <canvas id="canvas" width="1000" height="1000"
+            style="width:600px;height:600px;background:white;"></canvas>
+  </div>
+</div>
+
+<!-- MURAL -->
+<div id="muralSection" class="section">
+  <div class="panel">
+    <h2>Mural colectivo</h2>
+    <button onclick="resetMural()">Reiniciar mural</button>
+    <br><br>
+    <canvas id="muralCanvas" width="2000" height="2000"
+            style="width:600px;height:600px;"></canvas>
+  </div>
+</div>
+
+<script>
+/* NAVEGACIÓN */
+const menu = document.getElementById("menu");
+const drawSection = document.getElementById("drawSection");
+const muralSection = document.getElementById("muralSection");
+
+let drawView = true;
+menu.onclick = () => {
+  drawView = !drawView;
+  drawSection.classList.toggle("active", drawView);
+  muralSection.classList.toggle("active", !drawView);
+};
+
+/* DIBUJO */
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+const sizeInput = document.getElementById("size");
+const toggleBgBtn = document.getElementById("toggle-bg");
+const saveBtn = document.getElementById("save");
+
+let drawing = false;
+let color = 'red';
+let size = 5;
+let background = 'white';
+let erasing = false;
+let lastX = 0, lastY = 0;
+
+function getPos(e){
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x:(e.clientX - rect.left) * (canvas.width / rect.width),
+    y:(e.clientY - rect.top) * (canvas.height / rect.height)
+  };
+}
+
+canvas.addEventListener('mousedown', e => {
+  drawing = true;
+  const p = getPos(e);
+  lastX = p.x;
+  lastY = p.y;
+});
+
+canvas.addEventListener('mouseup', () => drawing = false);
+canvas.addEventListener('mouseleave', () => drawing = false);
+
+canvas.addEventListener('mousemove', e => {
+  if(!drawing) return;
+  const p = getPos(e);
+
+  ctx.globalCompositeOperation = erasing ? 'destination-out' : 'source-over';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = size;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  ctx.beginPath();
+  ctx.moveTo(lastX,lastY);
+  ctx.lineTo(p.x,p.y);
+  ctx.stroke();
+
+  lastX = p.x;
+  lastY = p.y;
+});
+
+/* HERRAMIENTAS */
+red.onclick = () => { color='red'; erasing=false; };
+green.onclick = () => { color='green'; erasing=false; };
+blue.onclick = () => { color='blue'; erasing=false; };
+eraser.onclick = () => erasing = true;
+
+sizeInput.oninput = e => size = e.target.value;
+
+toggleBgBtn.onclick = () => {
+  background = background === 'white' ? 'black' : 'white';
+  canvas.style.backgroundColor = background;
+  toggleBgBtn.textContent = 'Fondo: ' + (background === 'white' ? 'Blanco' : 'Negro');
+};
+
+/* MURAL */
+const mural = document.getElementById("muralCanvas");
+const mctx = mural.getContext("2d");
+const GRID = 25;
+const TILE = 2000 / GRID;
+
+function drawMural(){
+  mctx.clearRect(0,0,2000,2000);
+  const arr = JSON.parse(localStorage.getItem("drawings") || "[]");
+
+  arr.forEach((d,i)=>{
+    const img = new Image();
+    img.src = d;
+    const x = (i % GRID) * TILE;
+    const y = 2000 - TILE - Math.floor(i / GRID) * TILE;
+    img.onload = () => mctx.drawImage(img,x,y,TILE,TILE);
+  });
+}
+
+drawMural();
+window.addEventListener("storage", drawMural);
+
+saveBtn.onclick = () => {
+  const arr = JSON.parse(localStorage.getItem("drawings") || "[]");
+  if (arr.length >= GRID * GRID) return alert("Mural lleno");
+
+  // Canvas temporal para incluir el fondo
+  const tempCanvas = document.createElement("canvas");
+  tempCanvas.width = canvas.width;
+  tempCanvas.height = canvas.height;
+  const tctx = tempCanvas.getContext("2d");
+
+  // Pintar fondo real
+  tctx.fillStyle = background;
+  tctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+
+  // Dibujar el contenido del canvas original
+  tctx.drawImage(canvas, 0, 0);
+
+  // Guardar imagen final
+  arr.push(tempCanvas.toDataURL());
+  localStorage.setItem("drawings", JSON.stringify(arr));
+
+  drawMural();
+};
+
+function resetMural(){
+  if(confirm("¿Reiniciar mural?")){
+    localStorage.removeItem("drawings");
+    drawMural();
+  }
+}
+</script>
+
+</body>
+</html>
